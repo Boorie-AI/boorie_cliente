@@ -112,7 +112,7 @@
     "electron-log": "^5.0.1",
     "electron-updater": "^6.1.8",
     "framer-motion": "^11.0.3",
-    "i18next": "^25.2.1",
+    "i18next": "^26.7.2",
     "i18next-browser-languagedetector": "^8.2.0",
     "katex": "^0.18.9",
     "langchain": "^1.1.5",
