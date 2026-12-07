@@ -149,6 +149,75 @@ describe('curva_fragilidad', () => {
   })
 })
 
+// Worden et al. (2012), ec. 3 invertida: la misma que aplica el motor.
+const pgvDesdeImm = (mmi: number) =>
+  mmi <= 4.56 ? 10 ** ((mmi - 3.78) / 1.47) : 10 ** ((mmi - 2.89) / 3.16)
+
+/** Una curva en IMM: del grado 4 al 10, con el PGV equivalente de cada punto. */
+const curvaEnImm = (n = 21) => ({
+  ...curvaDelMotor(n),
+  hazard_type: 'seismic_mmi',
+  intensity_unit: 'MMI',
+  soil_class: null,
+  median: 8.1,
+  intensities: Array.from({ length: n }, (_, i) => 4 + (6 * i) / (n - 1)),
+  pgv_equivalent_cm_s: Array.from({ length: n }, (_, i) => pgvDesdeImm(4 + (6 * i) / (n - 1))),
+  methodology_keys: ['methodBase', 'methodMmi'],
+})
+
+interface ResumenCurva {
+  unidad_de_intensidad: string
+  puntos: Array<{ intensidad: number; pgv_equivalente_cm_s?: number }>
+  aviso_conversion?: string
+}
+
+describe('curva_fragilidad en IMM (#326)', () => {
+  it('el esquema ofrece la IMM y le dice al modelo cuándo usarla', () => {
+    const f = HERRAMIENTAS.find(h => h.nombre === 'curva_fragilidad')!
+    const props = (f.esquema as { properties: Record<string, { enum?: string[]; description: string }> })
+      .properties
+    expect(props.hazard_type.enum).toContain('seismic_mmi')
+    expect(props.hazard_type.description).toMatch(/Mercalli/)
+    expect(props.max_intensity.description).toMatch(/IMM/)
+    expect(props.min_intensity.description).toMatch(/IMM/)
+  })
+
+  it('el argumento seismic_mmi llega al motor tal cual', async () => {
+    let visto: Record<string, unknown> | null = null
+    await ejecutarHerramienta(
+      'curva_fragilidad', { hazard_type: 'seismic_mmi', min_intensity: 5 },
+      conMotor({ curvaFragilidad: async (o) => { visto = o; return curvaEnImm() } }))
+    expect(visto).toEqual({ hazard_type: 'seismic_mmi', min_intensity: 5 })
+  })
+
+  it('el resumen lleva la unidad IMM y el PGV equivalente de cada punto', async () => {
+    const r = await ejecutarHerramienta(
+      'curva_fragilidad', { hazard_type: 'seismic_mmi' },
+      conMotor({ curvaFragilidad: async () => curvaEnImm() })) as ResumenCurva
+    expect(r.unidad_de_intensidad).toBe('IMM')
+    expect(r.puntos).toHaveLength(5)
+    expect(r.puntos[4].intensidad).toBeCloseTo(10, 5)
+    expect(r.puntos[4].pgv_equivalente_cm_s).toBe(177.8)
+    for (const p of r.puntos) expect(p.pgv_equivalente_cm_s).toBeGreaterThan(0)
+  })
+
+  it('avisa de que la conversión es de California y aproximada', async () => {
+    const r = await ejecutarHerramienta(
+      'curva_fragilidad', { hazard_type: 'seismic_mmi' },
+      conMotor({ curvaFragilidad: async () => curvaEnImm() })) as ResumenCurva
+    expect(r.aviso_conversion).toMatch(/California/)
+    expect(r.aviso_conversion).toMatch(/aproximada/)
+    expect(r.aviso_conversion).toMatch(/1 grado/)
+  })
+
+  it('en PGA no aparecen ni el PGV equivalente ni el aviso de conversión', async () => {
+    const r = await ejecutarHerramienta(
+      'curva_fragilidad', {}, conMotor({ curvaFragilidad: async () => curvaDelMotor() })) as ResumenCurva
+    expect(r.aviso_conversion).toBeUndefined()
+    expect(r.puntos[0].pgv_equivalente_cm_s).toBeUndefined()
+  })
+})
+
 describe('proponer_analisis', () => {
   it('propone, pide confirmación y no trae ninguna cifra', async () => {
     const r = await ejecutarHerramienta(

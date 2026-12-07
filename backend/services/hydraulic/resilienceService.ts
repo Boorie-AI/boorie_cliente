@@ -260,9 +260,9 @@ export interface FragilityCurveResult {
     material: string;
     /** Mediana de ALA, siempre en cm/s: es donde esta calibrada. */
     median_pgv: number;
-    /** La mediana en las unidades del eje: cm/s en PGV, g en PGA. */
+    /** La mediana en las unidades del eje: cm/s en PGV, g en PGA, grados en IMM. */
     median: number;
-    intensity_unit: 'cm/s' | 'g';
+    intensity_unit: 'cm/s' | 'g' | 'MMI';
     /** Solo con entrada en PGA. */
     soil_class: 'rock' | 'stiff_soil' | 'soft_soil' | null;
     /** Newmark & Hall: PGV[cm/s] = alpha * PGA[g]. Null en PGV. */
@@ -280,6 +280,13 @@ export interface FragilityCurveResult {
     }> | null;
     beta: number;
     intensities: number[];
+    /**
+     * Solo con entrada en IMM: el PGV (cm/s) al que se convierte cada punto
+     * del eje con Worden et al. (2012), ec. 3. La curva se evalua en ese PGV.
+     */
+    pgv_equivalent_cm_s: number[] | null;
+    /** Solo con entrada en PGV: la IMM equivalente de cada punto, para el eje secundario. */
+    mmi_equivalent: number[] | null;
     pipe_failure_probability: number[];
     expected_failed_pipes: number[];
     pipe_count: number;
@@ -291,7 +298,7 @@ export interface FragilityCurveResult {
      * del modelo sale de `damage_model`, así que la dice la interfaz en el
      * idioma de quien mira (fase 4 del #96).
      */
-    methodology_keys: ('methodBase' | 'methodPga')[];
+    methodology_keys: ('methodBase' | 'methodPga' | 'methodMmi')[];
   };
   error?: string;
 }
@@ -374,7 +381,7 @@ export class WNTRResilienceService {
   }
 
   async generateFragilityCurve(networkFile: string, options?: {
-    hazard_type?: 'seismic_pgv' | 'seismic_pga';
+    hazard_type?: 'seismic_pgv' | 'seismic_pga' | 'seismic_mmi';
     soil_class?: 'rock' | 'stiff_soil' | 'soft_soil';
     damage_model?: 'HAZUS_MH' | 'ALA_2001';
     /** Coeficientes en PGA (g) que aporta el usuario; sin ellos no hay curva. */
@@ -383,6 +390,8 @@ export class WNTRResilienceService {
     pump_ds?: { median: number; beta?: number };
     material?: 'CI' | 'AC' | 'STEEL' | 'DI' | 'PVC' | 'HDPE' | 'CONCRETE' | 'DEFAULT';
     max_intensity?: number;
+    /** Inicio del eje. Por defecto 4 en IMM y 0 en PGV/PGA. */
+    min_intensity?: number;
     steps?: number;
     beta?: number;
   }): Promise<FragilityCurveResult> {

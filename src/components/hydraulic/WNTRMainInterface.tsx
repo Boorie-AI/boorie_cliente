@@ -44,6 +44,7 @@ import {
 } from 'chart.js';
 import { Line } from 'react-chartjs-2';
 import { nombreDescarga } from '@/utils/nombreArchivo'
+import { aRomano, marcasRomanas } from '@/utils/escalaMercalli'
 import { AvisoDescargo } from '@/components/descargo/AvisoDescargo'
 
 ChartJS.register(
@@ -147,11 +148,6 @@ const COLOR_SUELO: Record<string, string> = {
   rock: 'rgb(57, 135, 229)',
   stiff_soil: 'rgb(234, 88, 12)',
   soft_soil: 'rgb(25, 158, 112)',
-};
-
-/** El CSV lleva sus cabeceras en castellano, como el resto del fichero. */
-const NOMBRE_SUELO_CSV: Record<string, string> = {
-  rock: 'roca', stiff_soil: 'firme', soft_soil: 'blando',
 };
 
 const SUELO_CORTO: Record<string, string> = {
@@ -566,9 +562,12 @@ export const WNTRMainInterface: React.FC<WNTRMainInterfaceProps> = ({
 
   const [fragilityMaterial, setFragilityMaterial] = useState('PVC');
   const [fragilityMaxIntensity, setFragilityMaxIntensity] = useState<number>(100);
-  // Entrada en PGV o en PGA (#94). ALA está calibrada en PGV; PGA se ofrece
-  // porque es lo que dan las normativas de amenaza sísmica, en fracción de g.
-  const [fragilityHazard, setFragilityHazard] = useState<'seismic_pgv' | 'seismic_pga'>('seismic_pgv');
+  // Solo se usa en IMM: por debajo de IV no hay daño en tuberías que leer.
+  const [fragilityMinIntensity, setFragilityMinIntensity] = useState<number>(4);
+  // Entrada en PGV, PGA (#94) o IMM (#326). ALA está calibrada en PGV; PGA se
+  // ofrece porque es lo que dan las normativas de amenaza sísmica, en fracción
+  // de g, e IMM porque en muchos países solo hay mapas de intensidad.
+  const [fragilityHazard, setFragilityHazard] = useState<'seismic_pgv' | 'seismic_pga' | 'seismic_mmi'>('seismic_pgv');
   const [fragilitySoil, setFragilitySoil] = useState<'rock' | 'stiff_soil' | 'soft_soil'>('stiff_soil');
   // De dónde salen las medianas por material. El Dr. Mora indicó empezar por
   // HAZUS-MH (#94); ambas tablas vienen citadas de su anexo 1.
@@ -1055,6 +1054,7 @@ export const WNTRMainInterface: React.FC<WNTRMainInterfaceProps> = ({
       const res = await window.electronAPI.wntr.generateFragilityCurve({
         material: fragilityMaterial,
         max_intensity: fragilityMaxIntensity,
+        ...(fragilityHazard === 'seismic_mmi' ? { min_intensity: fragilityMinIntensity } : {}),
         hazard_type: fragilityHazard,
         soil_class: fragilitySoil,
         damage_model: fragilityModel,
@@ -1073,21 +1073,38 @@ export const WNTRMainInterface: React.FC<WNTRMainInterfaceProps> = ({
     } finally {
       setIsGeneratingFragility(false);
     }
-  }, [networkData, fragilityMaterial, fragilityMaxIntensity, fragilityHazard, fragilitySoil,
+  }, [networkData, fragilityMaterial, fragilityMaxIntensity, fragilityMinIntensity, fragilityHazard, fragilitySoil,
       fragilityModel, coefTanqueDS1, coefTanqueDS2, coefBomba, coefBeta]);
 
   const handleExportFragilityCSV = useCallback(() => {
     if (!fragilityResult) return;
+    // En IMM la intensidad va acompañada del PGV en que se evaluó la curva:
+    // sin él, quien reciba el fichero no puede comprobar la conversión.
+    const pgvEquivalente: number[] | null = fragilityResult.intensity_unit === 'MMI'
+      ? fragilityResult.pgv_equivalent_cm_s
+      : null;
+    const cabeceraIntensidad = fragilityResult.intensity_unit === 'g'
+      ? ['PGA (g)']
+      : fragilityResult.intensity_unit === 'MMI'
+        ? [t('networkView.mmiShort'), ...(pgvEquivalente ? [t('networkView.csvPgvEquivalent')] : [])]
+        : ['PGV (cm/s)'];
+    const celdasIntensidad = (v: number, i: number) => [
+      v.toFixed(2),
+      ...(pgvEquivalente ? [pgvEquivalente[i]?.toFixed(2) ?? ''] : []),
+    ];
     const rows = [
-      [`${fragilityResult.intensity_unit === 'g' ? 'PGA (g)' : 'PGV (cm/s)'}`,
-       'Prob. falla de tubería', 'Tuberías afectadas esperadas',
+      [...cabeceraIntensidad,
+       t('networkView.csvPipeProb'), t('networkView.csvExpectedPipes'),
        // Las columnas de las otras clases de suelo solo existen en PGA, que es
        // donde hay tres curvas en pantalla: el fichero lleva lo que se ve.
        ...(fragilityResult.by_soil_class ?? []).map(
-         (s: any) => `Prob. suelo ${NOMBRE_SUELO_CSV[s.soil_class]} (α = ${s.alpha_cm_s_per_g})`
+         (s: { soil_class: string; alpha_cm_s_per_g: number }) => t('networkView.csvSoilProb', {
+           suelo: t(`networkView.${SUELO_CORTO[s.soil_class]}`),
+           alfa: s.alpha_cm_s_per_g,
+         })
        )],
-      ...fragilityResult.intensities.map((pgv: number, i: number) => [
-        pgv.toFixed(2),
+      ...fragilityResult.intensities.map((v: number, i: number) => [
+        ...celdasIntensidad(v, i),
         fragilityResult.pipe_failure_probability[i]?.toFixed(6) ?? '',
         fragilityResult.expected_failed_pipes[i]?.toFixed(2) ?? '',
         ...(fragilityResult.by_soil_class ?? []).map(
@@ -1100,13 +1117,13 @@ export const WNTRMainInterface: React.FC<WNTRMainInterfaceProps> = ({
     // intensidad; costear el daño de varios escenarios pide todas (#94).
     if (fragilityResult.by_diameter?.length) {
       rows.push([]);
-      rows.push([fragilityResult.intensity_unit === 'g' ? 'PGA (g)' : 'PGV (cm/s)',
-                 'Diámetro (mm)', 'Tuberías del grupo', 'Longitud del grupo (km)',
-                 'Tuberías afectadas', 'Longitud afectada (km)']);
-      fragilityResult.intensities.forEach((pgv: number, i: number) => {
+      rows.push([...cabeceraIntensidad,
+                 t('networkView.csvDiameter'), t('networkView.csvGroupPipes'), t('networkView.csvGroupLength'),
+                 t('networkView.csvAffectedPipes'), t('networkView.csvAffectedLength')]);
+      fragilityResult.intensities.forEach((v: number, i: number) => {
         fragilityResult.by_diameter.forEach((g: any) => {
           rows.push([
-            pgv.toFixed(2),
+            ...celdasIntensidad(v, i),
             g.diameter_mm.toFixed(1),
             String(g.pipe_count),
             g.length_km.toFixed(4),
@@ -1126,7 +1143,24 @@ export const WNTRMainInterface: React.FC<WNTRMainInterfaceProps> = ({
     link.download = nombreDescarga(['curva_fragilidad', fragilityMaterial, networkData?.name || 'red'], 'csv');
     link.click();
     URL.revokeObjectURL(url);
-  }, [fragilityResult, fragilityMaterial, networkData]);
+  }, [fragilityResult, fragilityMaterial, networkData, t]);
+
+  /**
+   * La lectura en IMM del eje de la curva (#326).
+   *
+   * En IMM es el propio eje; en PGV es el eje secundario de arriba, que el
+   * motor manda en `mmi_equivalent`. En PGA no hay: pasar por PGV y luego a
+   * IMM encadenaría dos correlaciones, y el error de las dos.
+   */
+  const immFragilidad = useMemo(() => {
+    if (!fragilityResult) return null;
+    const enImm = fragilityResult.intensity_unit === 'MMI';
+    const valores: number[] | null = enImm
+      ? fragilityResult.intensities
+      : fragilityResult.intensity_unit === 'cm/s' ? fragilityResult.mmi_equivalent ?? null : null;
+    if (!valores?.length) return null;
+    return { enImm, valores, marcas: marcasRomanas(valores) };
+  }, [fragilityResult]);
 
 
   // Dashboard Layout Render
@@ -2183,7 +2217,12 @@ export const WNTRMainInterface: React.FC<WNTRMainInterfaceProps> = ({
                       <AlertTriangle className="h-3.5 w-3.5" /> {t('networkView.fragilityCurve')}
                     </h4>
                     <p className="text-[11px] text-muted-foreground">
-                      Probabilidad de falla de tubería vs. intensidad sísmica (PGV). Modelo genérico ALA (2001) por material —{' '}
+                      {t('networkView.fragilityIntro', {
+                        magnitud: fragilityHazard === 'seismic_pga'
+                          ? 'PGA'
+                          : fragilityHazard === 'seismic_mmi' ? t('networkView.mmiShort') : 'PGV',
+                        modelo: fragilityModel === 'ALA_2001' ? 'ALA (2001)' : 'FEMA/HAZUS-MH (2003)',
+                      })}{' '}
                       <strong>{t('networkView.expertReview')}</strong>
                     </p>
                     <AvisoDuracion>
@@ -2247,16 +2286,18 @@ export const WNTRMainInterface: React.FC<WNTRMainInterfaceProps> = ({
                         <select
                           value={fragilityHazard}
                           onChange={(e) => {
-                            const h = e.target.value as 'seismic_pgv' | 'seismic_pga';
+                            const h = e.target.value as typeof fragilityHazard;
                             setFragilityHazard(h);
-                            // El tope va en las unidades del eje: 100 cm/s o 1,2 g.
-                            setFragilityMaxIntensity(h === 'seismic_pga' ? 1.2 : 100);
+                            // El tope va en las unidades del eje: 100 cm/s, 1,2 g o IMM X.
+                            setFragilityMaxIntensity(h === 'seismic_pga' ? 1.2 : h === 'seismic_mmi' ? 10 : 100);
+                            setFragilityMinIntensity(4);
                           }}
                           className="w-full bg-transparent font-mono text-sm border-b border-border focus:outline-hidden focus:border-primary"
                         >
                           {/* Siglas de la magnitud, iguales en los tres idiomas. */}
                           <option value="seismic_pgv">PGV (cm/s)</option>
                           <option value="seismic_pga">PGA (g)</option>
+                          <option value="seismic_mmi">{t('networkView.hazardMmi')}</option>
                         </select>
                       </div>
                       {fragilityHazard === 'seismic_pga' && (
@@ -2273,13 +2314,30 @@ export const WNTRMainInterface: React.FC<WNTRMainInterfaceProps> = ({
                           </select>
                         </div>
                       )}
+                      {fragilityHazard === 'seismic_mmi' && (
+                        <div className="bg-background p-2 rounded border">
+                          <div className="text-[10px] text-muted-foreground mb-1">{t('networkView.minMmi')}</div>
+                          <input
+                            type="number"
+                            min={1}
+                            max={12}
+                            step={0.5}
+                            value={fragilityMinIntensity}
+                            onChange={(e) => setFragilityMinIntensity(sinNegativos(e.target.value))}
+                            className="w-full bg-transparent font-mono text-sm border-b border-border focus:outline-hidden focus:border-primary"
+                          />
+                        </div>
+                      )}
                       <div className="bg-background p-2 rounded border">
                         <div className="text-[10px] text-muted-foreground mb-1">
-                          {fragilityHazard === 'seismic_pga' ? t('networkView.maxPga') : t('networkView.maxPgv')}
+                          {fragilityHazard === 'seismic_pga'
+                            ? t('networkView.maxPga')
+                            : fragilityHazard === 'seismic_mmi' ? t('networkView.maxMmi') : t('networkView.maxPgv')}
                         </div>
                         <input
                           type="number"
                           min={0}
+                          {...(fragilityHazard === 'seismic_mmi' ? { max: 12, step: 0.5 } : {})}
                           value={fragilityMaxIntensity}
                           onChange={(e) => setFragilityMaxIntensity(sinNegativos(e.target.value))}
                           className="w-full bg-transparent font-mono text-sm border-b border-border focus:outline-hidden focus:border-primary"
@@ -2369,11 +2427,15 @@ export const WNTRMainInterface: React.FC<WNTRMainInterfaceProps> = ({
                     {fragilityResult && (
                       <Card>
                         <CardContent className="p-3 text-xs space-y-2">
-                          <div className={fragilityResult.by_soil_class?.length ? 'h-48' : 'h-40'}>
+                          <div className={
+                            fragilityResult.by_soil_class?.length || (immFragilidad && !immFragilidad.enImm) ? 'h-48' : 'h-40'
+                          }>
                             <Line
                               data={{
                                 labels: fragilityResult.intensities.map(
-                                  (v: number) => v.toFixed(fragilityResult.intensity_unit === 'g' ? 2 : 0)
+                                  (v: number) => v.toFixed(
+                                    fragilityResult.intensity_unit === 'g' ? 2 : fragilityResult.intensity_unit === 'MMI' ? 1 : 0
+                                  )
                                 ),
                                 /**
                                  * Tres curvas en PGA, una por clase de suelo.
@@ -2396,7 +2458,7 @@ export const WNTRMainInterface: React.FC<WNTRMainInterfaceProps> = ({
                                     tension: 0.3,
                                   }))
                                   : [{
-                                    label: 'Prob. falla de tubería',
+                                    label: t('networkView.seriesPipeFailure'),
                                     data: fragilityResult.pipe_failure_probability,
                                     borderColor: 'rgb(234, 88, 12)',
                                     backgroundColor: 'rgba(234, 88, 12, 0.3)',
@@ -2417,14 +2479,31 @@ export const WNTRMainInterface: React.FC<WNTRMainInterfaceProps> = ({
                                   },
                                   tooltip: {
                                     callbacks: {
+                                      // El eje en IMM solo rotula grados enteros; el
+                                      // punto lleva el decimal y el PGV en que de verdad
+                                      // se evaluó la curva (#326).
+                                      ...(immFragilidad?.enImm ? {
+                                        title: (items: { dataIndex: number }[]) => {
+                                          const i = items[0]?.dataIndex ?? 0;
+                                          const mmi = fragilityResult.intensities[i] as number;
+                                          return t('networkView.tooltipMmi', {
+                                            mmi: mmi.toFixed(1),
+                                            romano: aRomano(mmi),
+                                            pgv: (fragilityResult.pgv_equivalent_cm_s?.[i] as number | undefined)?.toFixed(1) ?? '—',
+                                          });
+                                        },
+                                      } : {}),
                                       // Las dos lecturas de una vez, que es lo que se
                                       // quiere saber al mirar un punto de la curva (#94).
                                       // Con las tres clases de suelo encima hace falta
                                       // además saber de cuál es el punto.
                                       label: (ctx: { parsed: { y: number }; dataset: { label?: string } }) =>
                                         (fragilityResult.by_soil_class?.length ? `${ctx.dataset.label}: ` : '') +
-                                        `${(ctx.parsed.y * 100).toFixed(1)} % · ` +
-                                        `${(ctx.parsed.y * fragilityResult.pipe_count).toFixed(1)} de ${fragilityResult.pipe_count} tuberías`,
+                                        t('networkView.tooltipPipes', {
+                                          pct: (ctx.parsed.y * 100).toFixed(1),
+                                          afectadas: (ctx.parsed.y * fragilityResult.pipe_count).toFixed(1),
+                                          total: fragilityResult.pipe_count,
+                                        }),
                                     },
                                   },
                                 },
@@ -2432,18 +2511,44 @@ export const WNTRMainInterface: React.FC<WNTRMainInterfaceProps> = ({
                                   x: {
                                     title: {
                                       display: true,
-                                      text: fragilityResult.intensity_unit === 'g' ? 'PGA (g)' : 'PGV (cm/s)',
+                                      text: fragilityResult.intensity_unit === 'g'
+                                        ? 'PGA (g)'
+                                        : immFragilidad?.enImm ? t('networkView.axisMmi') : 'PGV (cm/s)',
                                       font: { size: 9 },
                                     },
-                                    ticks: { maxTicksLimit: 6, font: { size: 9 } },
+                                    ticks: immFragilidad?.enImm
+                                      ? {
+                                        autoSkip: false,
+                                        maxRotation: 0,
+                                        font: { size: 9 },
+                                        callback: (_v: string | number, i: number) => immFragilidad.marcas[i],
+                                      }
+                                      : { maxTicksLimit: 6, font: { size: 9 } },
                                   },
+                                  // La IMM equivalente arriba, para quien piensa en
+                                  // grados de Mercalli aunque meta PGV (#326).
+                                  ...(immFragilidad && !immFragilidad.enImm ? {
+                                    x2: {
+                                      type: 'category' as const,
+                                      position: 'top' as const,
+                                      labels: immFragilidad.valores.map((v: number) => v.toFixed(1)),
+                                      title: { display: true, text: t('networkView.axisMmiEquivalent'), font: { size: 9 } },
+                                      ticks: {
+                                        autoSkip: false,
+                                        maxRotation: 0,
+                                        font: { size: 9 },
+                                        callback: (_v: string | number, i: number) => immFragilidad.marcas[i],
+                                      },
+                                      grid: { drawOnChartArea: false },
+                                    },
+                                  } : {}),
                                   // El eje horizontal ya decía qué medía; el vertical iba de 0
                                   // a 1 sin decirlo, y el nombre de la serie no se ve porque
                                   // esta gráfica tiene la leyenda apagada (#89).
                                   y: {
                                     min: 0,
                                     max: 1,
-                                    title: { display: true, text: 'Probabilidad de fallo (0–1)', font: { size: 9 } },
+                                    title: { display: true, text: t('networkView.axisFailureProb'), font: { size: 9 } },
                                     ticks: { font: { size: 9 } },
                                   },
                                   /**
@@ -2459,7 +2564,11 @@ export const WNTRMainInterface: React.FC<WNTRMainInterfaceProps> = ({
                                     position: 'right',
                                     min: 0,
                                     max: fragilityResult.pipe_count,
-                                    title: { display: true, text: `Tuberías afectadas (de ${fragilityResult.pipe_count})`, font: { size: 9 } },
+                                    title: {
+                                      display: true,
+                                      text: t('networkView.axisAffectedPipes', { total: fragilityResult.pipe_count }),
+                                      font: { size: 9 },
+                                    },
                                     // El tope de la escala es el número de tuberías, que
                                     // rara vez es redondo: con los cortes automáticos, el
                                     // «117» de Net3 quedaba pegado al «100». Menos marcas y
@@ -2479,7 +2588,9 @@ export const WNTRMainInterface: React.FC<WNTRMainInterfaceProps> = ({
                             <span>
                               {fragilityResult.intensity_unit === 'g'
                                 ? t('networkView.expectedPipesPga')
-                                : t('networkView.expectedPipes')}
+                                : fragilityResult.intensity_unit === 'MMI'
+                                  ? t('networkView.expectedPipesMmi')
+                                  : t('networkView.expectedPipes')}
                             </span>
                             <span className="font-mono">
                               {fragilityResult.expected_failed_pipes[fragilityResult.expected_failed_pipes.length - 1]?.toFixed(1)} / {fragilityResult.pipe_count}
@@ -2579,7 +2690,9 @@ export const WNTRMainInterface: React.FC<WNTRMainInterfaceProps> = ({
                                 <span className="text-[11px] font-medium">
                                   {fragilityResult.intensity_unit === 'g'
                                     ? t('networkView.byDiameterPga')
-                                    : t('networkView.byDiameterPgv')}
+                                    : fragilityResult.intensity_unit === 'MMI'
+                                      ? t('networkView.byDiameterMmi')
+                                      : t('networkView.byDiameterPgv')}
                                 </span>
                                 <select
                                   className="text-[11px] border rounded px-1 py-0.5 bg-background"
@@ -2588,7 +2701,12 @@ export const WNTRMainInterface: React.FC<WNTRMainInterfaceProps> = ({
                                 >
                                   {fragilityResult.intensities.map((v: number, i: number) => (
                                     <option key={i} value={i}>
-                                      {v.toFixed(fragilityResult.intensity_unit === 'g' ? 2 : 0)} {fragilityResult.intensity_unit}
+                                      {fragilityResult.intensity_unit === 'MMI'
+                                        ? `${aRomano(v)} · ${v.toFixed(1)}`
+                                          + ((fragilityResult.pgv_equivalent_cm_s?.[i] as number | undefined) != null
+                                            ? ` (≈ ${(fragilityResult.pgv_equivalent_cm_s[i] as number).toFixed(0)} cm/s)`
+                                            : '')
+                                        : `${v.toFixed(fragilityResult.intensity_unit === 'g' ? 2 : 0)} ${fragilityResult.intensity_unit}`}
                                     </option>
                                   ))}
                                 </select>
@@ -2643,6 +2761,7 @@ export const WNTRMainInterface: React.FC<WNTRMainInterfaceProps> = ({
                                     : 'FEMA/HAZUS-MH (2003)',
                                   medianaPgv: fragilityResult.median_pgv?.toFixed(1),
                                   medianaPga: fragilityResult.median?.toFixed(3),
+                                  medianaMmi: fragilityResult.median?.toFixed(1),
                                   alfa: fragilityResult.alpha_cm_s_per_g?.toFixed(0),
                                   suelo: fragilityResult.soil_class === 'rock'
                                     ? t('networkView.soilRockShort')

@@ -426,3 +426,101 @@ describe.skipIf(!canRun)('curva de fragilidad: metodología por claves', () => {
     expect(d.damage_model).toBe('HAZUS_MH')
   }, SIM_TIMEOUT)
 })
+
+/**
+ * Entrada en IMM (issue #326).
+ *
+ * Como en PGA, la curva no cambia de rótulo: cada grado del eje se convierte a
+ * PGV con Worden et al. (2012), ec. 3, y se evalúa contra la misma mediana de
+ * ALA/HAZUS. Lo que estos tests protegen es que IMM VII dé lo mismo que el PGV
+ * al que equivale; si solo cambiara el rótulo, VII se leería como 7 cm/s.
+ */
+describe.skipIf(!canRun)('curva de fragilidad: entrada en IMM', () => {
+  /** Worden et al. (2012), ec. 3: PGV (cm/s) de los grados de control. */
+  const PGV_CONTROL = { 7: 19.98, 8: 41.4, 10: 177.8 } as const
+
+  const enImm = (extra: Record<string, unknown> = {}) => service.generateFragilityCurve(NETWORK, {
+    material: 'CI', hazard_type: 'seismic_mmi', ...extra,
+  })
+
+  it('IMM VII falla con la misma probabilidad que su PGV equivalente', async () => {
+    const imm = (await enImm({ min_intensity: 7, max_intensity: 7, steps: 1 })).data!
+    const pgv = (await service.generateFragilityCurve(NETWORK, {
+      material: 'CI', min_intensity: PGV_CONTROL[7], max_intensity: PGV_CONTROL[7], steps: 1,
+    })).data!
+
+    expect(imm.intensity_unit).toBe('MMI')
+    expect(imm.pipe_failure_probability[0]).toBeCloseTo(pgv.pipe_failure_probability[0], 3)
+  }, SIM_TIMEOUT)
+
+  it('convierte cada grado al PGV de control', async () => {
+    const d = (await enImm({ min_intensity: 4, max_intensity: 10, steps: 7 })).data!
+    expect(d.intensities).toEqual([4, 5, 6, 7, 8, 9, 10])
+    for (const [grado, pgv] of Object.entries(PGV_CONTROL)) {
+      const i = d.intensities.indexOf(Number(grado))
+      expect(Math.abs(d.pgv_equivalent_cm_s![i] - pgv)).toBeLessThanOrEqual(0.1)
+    }
+    expect(d.pgv_equivalent_cm_s).toHaveLength(d.intensities.length)
+    expect(d.mmi_equivalent).toBeNull()
+  }, SIM_TIMEOUT)
+
+  it('la curva es monótona no decreciente, también al cruzar el codo de la GMICE', async () => {
+    // 4,56 es donde la inversa cambia de rama y las dos no empalman exactas.
+    const d = (await enImm({ min_intensity: 4.5, max_intensity: 4.6, steps: 101 })).data!
+    for (let i = 1; i < d.intensities.length; i++) {
+      expect(d.pgv_equivalent_cm_s![i]).toBeGreaterThanOrEqual(d.pgv_equivalent_cm_s![i - 1])
+      expect(d.pipe_failure_probability[i]).toBeGreaterThanOrEqual(d.pipe_failure_probability[i - 1])
+    }
+    const porDefecto = (await enImm()).data!
+    porDefecto.pipe_failure_probability.slice(1).forEach((p, i) => {
+      expect(p).toBeGreaterThanOrEqual(porDefecto.pipe_failure_probability[i])
+    })
+  }, SIM_TIMEOUT)
+
+  it('el eje por defecto va de IV a X', async () => {
+    const d = (await enImm()).data!
+    expect(d.intensities[0]).toBe(4)
+    expect(d.intensities[d.intensities.length - 1]).toBe(10)
+  }, SIM_TIMEOUT)
+
+  it('mantiene la beta de PGV y deja fuera suelo y componentes', async () => {
+    const pgv = (await service.generateFragilityCurve(NETWORK, { material: 'CI', steps: 4 })).data!
+    // Llegan coeficientes de tanque: en IMM se ignoran en vez de fallar, porque
+    // hoy los componentes solo existen en PGA.
+    const res = await enImm({ steps: 4, soil_class: 'soft_soil', tank_ds1: { median: 0.3 } })
+    expect(res.success).toBe(true)
+    const d = res.data!
+
+    expect(d.beta).toBe(pgv.beta)
+    expect(d.median_pgv).toBe(pgv.median_pgv)
+    expect(d.soil_class).toBeNull()
+    expect(d.alpha_cm_s_per_g).toBeNull()
+    expect(d.by_soil_class).toBeNull()
+    expect(d.components).toBeNull()
+  }, SIM_TIMEOUT)
+
+  it('declara la conversión en la metodología solo en IMM', async () => {
+    const imm = (await enImm({ steps: 3 })).data!
+    expect(imm.methodology_keys).toContain('methodMmi')
+
+    const pgv = (await service.generateFragilityCurve(NETWORK, { steps: 3 })).data!
+    expect(pgv.methodology_keys).not.toContain('methodMmi')
+  }, SIM_TIMEOUT)
+
+  it('en PGV da la IMM equivalente de cada punto para el eje secundario', async () => {
+    const d = (await service.generateFragilityCurve(NETWORK, {
+      material: 'CI', max_intensity: 100, steps: 11,
+    })).data!
+    expect(d.pgv_equivalent_cm_s).toBeNull()
+    expect(d.mmi_equivalent).toHaveLength(d.intensities.length)
+    expect(d.mmi_equivalent![10]).toBeCloseTo(9.21, 2)
+    // PGV = 0 no da -inf (que JSON no admite): se queda en IMM I, el suelo de la escala.
+    expect(d.mmi_equivalent![0]).toBe(1)
+
+    const pga = (await service.generateFragilityCurve(NETWORK, {
+      material: 'CI', hazard_type: 'seismic_pga', steps: 3,
+    })).data!
+    expect(pga.pgv_equivalent_cm_s).toBeNull()
+    expect(pga.mmi_equivalent).toBeNull()
+  }, SIM_TIMEOUT)
+})
