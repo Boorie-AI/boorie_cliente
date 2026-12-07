@@ -39,15 +39,19 @@
 
 ## 📦 Descarregar i Instal·lar
 
-### 🚀 Última Versió - v1.53.0
+### 🚀 Última Versió - v1.53.1
 
 | Plataforma | Arquitectura | Descàrrega | Mida |
 |------------|-------------|------------|------|
-| 🍎 **macOS** | ARM64 (M1/M2/M3) | [Boorie-1.53.0-arm64.dmg](https://github.com/Boorie-AI/boorie_cliente/releases/download/v1.53.0/Boorie-1.53.0-arm64.dmg) | ~324 MB |
-| 🪟 **Windows** | x64 | [Boorie-Setup-1.53.0.exe](https://github.com/Boorie-AI/boorie_cliente/releases/download/v1.53.0/Boorie-Setup-1.53.0.exe) | ~252 MB |
-| 🐧 **Linux** | x64 | [Boorie-1.53.0.AppImage](https://github.com/Boorie-AI/boorie_cliente/releases/download/v1.53.0/Boorie-1.53.0.AppImage) | ~403 MB |
+| 🍎 **macOS** | ARM64 (M1/M2/M3) | [Boorie-1.53.1-arm64.dmg](https://github.com/Boorie-AI/boorie_cliente/releases/download/v1.53.1/Boorie-1.53.1-arm64.dmg) | ~324 MB |
+| 🪟 **Windows** | x64 | [Boorie-Setup-1.53.1.exe](https://github.com/Boorie-AI/boorie_cliente/releases/download/v1.53.1/Boorie-Setup-1.53.1.exe) | ~252 MB |
+| 🐧 **Linux** | x64 | [Boorie-1.53.1.AppImage](https://github.com/Boorie-AI/boorie_cliente/releases/download/v1.53.1/Boorie-1.53.1.AppImage) | ~403 MB |
 
 
+
+### 📝 Novetats a v1.53.1
+- La base de coneixement arrenca una sola vegada. En la primera obertura, amb la carpeta de dades buida, Boorie preparava Milvus dues vegades alhora: cada col·lecció es creava per partida doble, el registre s'omplia d'errors «File exists» i la de converses podia no carregar-se. Ara es prepara una sola vegada.
+- Vegeu les [notes completes de la release](https://github.com/Boorie-AI/boorie_cliente/releases/tag/v1.53.1).
 
 ### 📝 Novetats a v1.53.0
 - La corba de fragilitat sísmica accepta la Intensitat de Mercalli Modificada (IMM), per a les zones que només tenen mapes d'intensitat i no PGA ni PGV. Cada grau es converteix a velocitat del sòl (PGV) amb Worden et al. (2012) i la corba es calcula allà; l'eix va en números romans, cada punt mostra el seu PGV equivalent i el CSV el porta. La conversió està ajustada amb sismes de Califòrnia i és aproximada, i la metodologia ho diu.
@@ -531,12 +535,12 @@ Cal macOS 13 (Ventura) o posterior.
 4. Executa Boorie des d'Aplicacions
 
 #### Linux
-1. Descarrega `Boorie-1.53.0.AppImage` de l'enllaç anterior
-2. Dona-li permisos d'execució: `chmod +x Boorie-1.53.0.AppImage`
-3. Executa: `./Boorie-1.53.0.AppImage`
+1. Descarrega `Boorie-1.53.1.AppImage` de l'enllaç anterior
+2. Dona-li permisos d'execució: `chmod +x Boorie-1.53.1.AppImage`
+3. Executa: `./Boorie-1.53.1.AppImage`
 
 #### Windows
-1. Descarrega `Boorie-Setup-1.53.0.exe` de l'enllaç anterior
+1. Descarrega `Boorie-Setup-1.53.1.exe` de l'enllaç anterior
 2. Executa l'instal·lador i segueix l'assistent
 3. Inicia Boorie des del Menú Inici o l'accés directe de l'Escriptori
 

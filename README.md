@@ -39,16 +39,17 @@
 
 ## 📦 Download & Install
 
-### 🚀 Latest Release - v1.53.0
+### 🚀 Latest Release - v1.53.1
 
 | Platform | Architecture | Download |
 |----------|-------------|----------|
-| 🍎 **macOS** | ARM64 (M1/M2/M3) | [Boorie-1.53.0-arm64.dmg](https://github.com/Boorie-AI/boorie_cliente/releases/download/v1.53.0/Boorie-1.53.0-arm64.dmg) |
-| 🪟 **Windows** | x64 | [Boorie-Setup-1.53.0.exe](https://github.com/Boorie-AI/boorie_cliente/releases/download/v1.53.0/Boorie-Setup-1.53.0.exe) |
-| 🐧 **Linux** | x64 | [Boorie-1.53.0.AppImage](https://github.com/Boorie-AI/boorie_cliente/releases/download/v1.53.0/Boorie-1.53.0.AppImage) |
+| 🍎 **macOS** | ARM64 (M1/M2/M3) | [Boorie-1.53.1-arm64.dmg](https://github.com/Boorie-AI/boorie_cliente/releases/download/v1.53.1/Boorie-1.53.1-arm64.dmg) |
+| 🪟 **Windows** | x64 | [Boorie-Setup-1.53.1.exe](https://github.com/Boorie-AI/boorie_cliente/releases/download/v1.53.1/Boorie-Setup-1.53.1.exe) |
+| 🐧 **Linux** | x64 | [Boorie-1.53.1.AppImage](https://github.com/Boorie-AI/boorie_cliente/releases/download/v1.53.1/Boorie-1.53.1.AppImage) |
 
 ### 📝 What's New
 
+- **v1.53.1**: The knowledge base starts up once. On the first launch, with an empty data folder, Boorie prepared Milvus twice at the same time: every collection was created twice, the log filled with «File exists» errors and the conversations collection could fail to load. It is now prepared only once. See the [full release notes](https://github.com/Boorie-AI/boorie_cliente/releases/tag/v1.53.1).
 - **v1.53.0**: The seismic fragility curve now accepts the Modified Mercalli Intensity (MMI), for areas that only have intensity maps and no PGA or PGV. Each degree is converted to ground velocity (PGV) with Worden et al. (2012) and the curve is computed there; the axis is labelled in Roman numerals, each point shows the equivalent PGV and the CSV carries it. The conversion is fitted to California earthquakes and approximate, and the methodology says so. With the curve in PGV, the equivalent MMI is shown on top, and the curve's texts and CSV now follow the app language. See the [full release notes](https://github.com/Boorie-AI/boorie_cliente/releases/tag/v1.53.0).
 - **v1.52.0**: WNTR installs again on new computers: since 1 November one of its dependencies stopped bringing a package WNTR needs without declaring it, so on a fresh install the hydraulic network did not work; Boorie now installs it itself. On Mac, Boorie now tells you when there is a new version, with a link to download it. And when quitting, Boorie asks for the usage survey, with a notice that the app does not use the answers; it is asked again on every quit until it has been published. See the [full release notes](https://github.com/Boorie-AI/boorie_cliente/releases/tag/v1.52.0).
 - **v1.51.0**: Boorie moves to Electron 45, which gets security patches until spring 2027 (version 42 no longer does) and no longer trusts some compromised eMudhra certificates. **On Mac it now needs macOS 13 (Ventura) or later.** The open and save dialogs remember the last folder used, and Google and Microsoft sessions are stored encrypted with the system keychain on Windows and Linux too. See the [full release notes](https://github.com/Boorie-AI/boorie_cliente/releases/tag/v1.51.0).
@@ -139,12 +140,12 @@ Requires macOS 13 (Ventura) or later.
 4. Launch Boorie from Applications
 
 #### Linux
-1. Download `Boorie-1.53.0.AppImage` from the link above
-2. Make it executable: `chmod +x Boorie-1.53.0.AppImage`
-3. Run: `./Boorie-1.53.0.AppImage`
+1. Download `Boorie-1.53.1.AppImage` from the link above
+2. Make it executable: `chmod +x Boorie-1.53.1.AppImage`
+3. Run: `./Boorie-1.53.1.AppImage`
 
 #### Windows
-1. Download `Boorie-Setup-1.53.0.exe` from the link above
+1. Download `Boorie-Setup-1.53.1.exe` from the link above
 2. Run the installer and follow the setup wizard
 3. Launch Boorie from the Start Menu or Desktop shortcut
 
