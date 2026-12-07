@@ -37,6 +37,43 @@ DEFAULT_AVAILABILITY_THRESHOLD = 0.8  # se considera afectado por debajo del 80%
 DEFAULT_REQUIRED_PRESSURE = 20.0      # m, presión a la que se sirve el 100%
 DEFAULT_MINIMUM_PRESSURE = 0.0        # m, por debajo no se entrega nada
 
+# Relaciones IMM <-> movimiento del suelo (GMICE) para la curva de fragilidad
+# en IMM (#326). Worden et al. (2012), BSSA 102(1), 204-221, ec. 3, forma PGV
+# (cm/s, log10): MMI = c1 + c2*log(PGV) si log(PGV) <= t1, si no c3 + c4*log(PGV);
+# la inversa cambia de rama en MMI = t2. Una GMICE regional se anade aqui.
+GMICE = {
+    'WORDEN_2012_EQ3_PGV': {
+        'c1': 3.78, 'c2': 1.47, 'c3': 2.89, 'c4': 3.16, 't1': 0.53, 't2': 4.56,
+    },
+}
+GMICE_POR_DEFECTO = 'WORDEN_2012_EQ3_PGV'
+# IMM I es el grado mas bajo de la escala ("no sentido"). La ec. 3 tiende a
+# -inf cuando PGV -> 0; por debajo de I no hay grado que dar.
+IMM_MINIMA = 1.0
+
+
+def pgv_a_imm(pgv, gmice=GMICE_POR_DEFECTO):
+    c = GMICE[gmice]
+    pgv = np.asarray(pgv, dtype=float)
+    with np.errstate(divide='ignore'):
+        lg = np.log10(pgv)
+    imm = np.where(lg <= c['t1'], c['c1'] + c['c2'] * lg, c['c3'] + c['c4'] * lg)
+    return np.maximum(imm, IMM_MINIMA)
+
+
+def imm_a_pgv(imm, gmice=GMICE_POR_DEFECTO):
+    c = GMICE[gmice]
+    imm = np.asarray(imm, dtype=float)
+    # Las dos ramas publicadas no empalman en el codo (4,559 frente a 4,565), y
+    # entre ambas la inversa retrocederia un 0,5 %. Se acota cada rama a t1 para
+    # que sea monotona sin tocar los coeficientes: en ese hueco PGV = 10^t1.
+    lg = np.where(
+        imm <= c['t2'],
+        np.minimum((imm - c['c1']) / c['c2'], c['t1']),
+        np.maximum((imm - c['c3']) / c['c4'], c['t1']),
+    )
+    return 10.0 ** lg
+
 
 class WNTRResilienceService:
     def __init__(self):
@@ -1010,9 +1047,7 @@ class WNTRResilienceService:
 
             hazard_type = options.get('hazard_type', 'seismic_pgv')
             material = str(options.get('material', 'DEFAULT')).upper()
-            max_intensity = float(options.get('max_intensity', 100))
             steps = int(options.get('steps', 21))
-            intensities = list(np.linspace(0, max_intensity, steps))
 
             # Medianas de PGV (cm/s) al 50 % de probabilidad, por material y por
             # modelo de dano. Vienen del anexo 1 del Dr. Mora (issue #94), que
@@ -1059,8 +1094,26 @@ class WNTRResilienceService:
             ratios_newmark_hall = {'rock': 66.0, 'stiff_soil': 97.0, 'soft_soil': 122.0}
             soil_class = str(options.get('soil_class', 'stiff_soil'))
             en_pga = hazard_type == 'seismic_pga'
+            en_imm = hazard_type == 'seismic_mmi'
+            pgv_equivalente = None
+            imm_equivalente = None
 
-            if en_pga:
+            if en_imm:
+                # Entrada en IMM (#326). Igual que en PGA, no basta con cambiar
+                # el rotulo: cada grado del eje se lleva a PGV con la GMICE y la
+                # curva se evalua ahi contra la mediana de ALA/HAZUS. Beta no se
+                # toca; la dispersion de la GMICE va declarada en la metodologia.
+                alpha = None
+                median = float(pgv_a_imm(median_pgv))
+                intensity_unit = 'MMI'
+                min_intensity = float(options.get('min_intensity', 4))
+                max_intensity = float(options.get('max_intensity', 10))
+                intensities = list(np.linspace(min_intensity, max_intensity, steps))
+                pgv_equivalente = [float(v) for v in imm_a_pgv(intensities)]
+                pipe_failure_probability = [
+                    float(p) for p in lognorm.cdf(pgv_equivalente, s=beta, scale=median_pgv)
+                ]
+            elif en_pga:
                 if soil_class not in ratios_newmark_hall:
                     raise ValueError(
                         'soil_class no valida: %s (opciones: %s)'
@@ -1073,14 +1126,20 @@ class WNTRResilienceService:
                 # y, a diferencia del 1 g redondo, no divide justo por el alfa de
                 # suelo firme (97 ~ el 100 cm/s de PGV), que hacia salir la curva
                 # en PGA calcada a la de PGV punto por punto.
+                min_intensity = float(options.get('min_intensity', 0))
                 max_intensity = float(options.get('max_intensity', 1.2))
-                intensities = list(np.linspace(0, max_intensity, steps))
+                intensities = list(np.linspace(min_intensity, max_intensity, steps))
             else:
                 alpha = None
                 median = median_pgv
                 intensity_unit = 'cm/s'
+                min_intensity = float(options.get('min_intensity', 0))
+                max_intensity = float(options.get('max_intensity', 100))
+                intensities = list(np.linspace(min_intensity, max_intensity, steps))
+                imm_equivalente = [float(v) for v in pgv_a_imm(intensities)]
 
-            pipe_failure_probability = [float(p) for p in lognorm.cdf(intensities, s=beta, scale=median)]
+            if not en_imm:
+                pipe_failure_probability = [float(p) for p in lognorm.cdf(intensities, s=beta, scale=median)]
 
             # Las tres clases de suelo sobre el mismo eje de PGA (#94).
             #
@@ -1194,6 +1253,8 @@ class WNTRResilienceService:
                     'alpha_cm_s_per_g': alpha,
                     'beta': beta,
                     'intensities': [float(i) for i in intensities],
+                    'pgv_equivalent_cm_s': pgv_equivalente,
+                    'mmi_equivalent': imm_equivalente,
                     'pipe_failure_probability': pipe_failure_probability,
                     'expected_failed_pipes': expected_failed_pipes,
                     'pipe_count': pipe_count,
@@ -1210,7 +1271,9 @@ class WNTRResilienceService:
                     # es el modelo de partida desde el #94: el nombre lo pone ahora
                     # la interfaz a partir de damage_model.
                     'methodology_keys': (
-                        ['methodBase'] + (['methodPga'] if en_pga else [])
+                        ['methodBase']
+                        + (['methodPga'] if en_pga else [])
+                        + (['methodMmi'] if en_imm else [])
                     )
                 }
             }

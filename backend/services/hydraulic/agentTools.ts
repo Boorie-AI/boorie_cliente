@@ -171,10 +171,13 @@ export const HERRAMIENTAS: DefinicionHerramienta[] = [
         },
         hazard_type: {
           type: 'string',
-          enum: ['seismic_pgv', 'seismic_pga'],
+          enum: ['seismic_pgv', 'seismic_pga', 'seismic_mmi'],
           description:
-            'En que magnitud viene la intensidad: velocidad maxima del suelo (PGV, cm/s) o ' +
-            'aceleracion maxima (PGA, g). Las normativas suelen dar PGA.',
+            'En que magnitud viene la intensidad: velocidad maxima del suelo (PGV, cm/s), ' +
+            'aceleracion maxima (PGA, g) o Intensidad de Mercalli Modificada (IMM, grados I-XII). ' +
+            'Las normativas suelen dar PGA. Usa seismic_mmi cuando el usuario hable de "intensidad ' +
+            'VII", "Mercalli", "IMM" o "MMI", o cuando solo tenga mapas de intensidad: el grado se ' +
+            'convierte a PGV de forma aproximada. En IMM no se evaluan tanques ni bombas.',
         },
         soil_class: {
           type: 'string',
@@ -185,7 +188,13 @@ export const HERRAMIENTAS: DefinicionHerramienta[] = [
         },
         max_intensity: {
           type: 'number',
-          description: 'Tope del eje: 100 cm/s en PGV, 1,2 g en PGA si no se dice otra cosa.',
+          description:
+            'Tope del eje: 100 cm/s en PGV, 1,2 g en PGA y grado 10 en IMM si no se dice otra cosa.',
+        },
+        min_intensity: {
+          type: 'number',
+          description:
+            'Inicio del eje: 0 en PGV y PGA, grado 4 en IMM si no se dice otra cosa.',
         },
         reparto_por_diametro: {
           type: 'boolean',
@@ -573,11 +582,16 @@ function resumirCurva(datos: Record<string, unknown>, conReparto: boolean): Resu
   const probabilidades = (datos.pipe_failure_probability as number[]) ?? []
   const esperadas = (datos.expected_failed_pipes as number[]) ?? []
   const n = intensidades.length
+  const enImm = datos.intensity_unit === 'MMI'
+  const pgvEquivalente = (datos.pgv_equivalent_cm_s as number[] | null) ?? []
 
   const puntos = Array.from({ length: PUNTOS_CURVA }, (_, i) => {
     const idx = Math.round(((i + 1) * (n - 1)) / PUNTOS_CURVA)
     return {
       intensidad: intensidades[idx],
+      // Es el PGV en el que se evalua de verdad la curva: sin el, el modelo no
+      // puede contrastar el grado con un dato en cm/s que le de el usuario.
+      ...(enImm ? { pgv_equivalente_cm_s: Number((pgvEquivalente[idx] ?? 0).toFixed(1)) } : {}),
       probabilidad_de_fallo: Number((probabilidades[idx] ?? 0).toFixed(4)),
       tuberias_afectadas: Number((esperadas[idx] ?? 0).toFixed(1)),
     }
@@ -589,13 +603,21 @@ function resumirCurva(datos: Record<string, unknown>, conReparto: boolean): Resu
     magnitud: datos.hazard_type,
     // La unidad va en el nombre del campo y en el valor, como en describirNodo:
     // el modelo no tiene que deducirla del contexto.
-    unidad_de_intensidad: datos.intensity_unit,
+    unidad_de_intensidad: enImm ? 'IMM' : datos.intensity_unit,
     clase_de_suelo: datos.soil_class,
     mediana_en_unidad_del_eje: Number((datos.median as number).toFixed(4)),
     tuberias_de_la_red: datos.pipe_count,
     longitud_total_km: Number((datos.total_length_km as number).toFixed(2)),
     puntos,
     ...(conReparto ? { reparto_por_diametro: repartoEnElTope(datos) } : {}),
+    ...(enImm
+      ? {
+          aviso_conversion:
+            'El grado IMM se ha convertido a PGV con Worden et al. (2012), ajustada con sismos de ' +
+            'California: es aproximada, con ~1 grado de IMM de dispersion. No presentes el PGV ' +
+            'equivalente como exacto, y avisa si la red no esta en una zona tectonica parecida.',
+        }
+      : {}),
     aviso:
       'Parametros genericos por material, publicados pero no calibrados con esta red. ' +
       'Diselo al usuario: la curva necesita la validacion de un experto antes de decidir con ella.',
