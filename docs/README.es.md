@@ -39,15 +39,20 @@
 
 ## 📦 Descargar e Instalar
 
-### 🚀 Última Versión - v1.52.0
+### 🚀 Última Versión - v1.53.0
 
 | Plataforma | Arquitectura | Descarga | Tamaño |
 |------------|-------------|----------|--------|
-| 🍎 **macOS** | ARM64 (M1/M2/M3) | [Boorie-1.52.0-arm64.dmg](https://github.com/Boorie-AI/boorie_cliente/releases/download/v1.52.0/Boorie-1.52.0-arm64.dmg) | ~324 MB |
-| 🪟 **Windows** | x64 | [Boorie-Setup-1.52.0.exe](https://github.com/Boorie-AI/boorie_cliente/releases/download/v1.52.0/Boorie-Setup-1.52.0.exe) | ~252 MB |
-| 🐧 **Linux** | x64 | [Boorie-1.52.0.AppImage](https://github.com/Boorie-AI/boorie_cliente/releases/download/v1.52.0/Boorie-1.52.0.AppImage) | ~403 MB |
+| 🍎 **macOS** | ARM64 (M1/M2/M3) | [Boorie-1.53.0-arm64.dmg](https://github.com/Boorie-AI/boorie_cliente/releases/download/v1.53.0/Boorie-1.53.0-arm64.dmg) | ~324 MB |
+| 🪟 **Windows** | x64 | [Boorie-Setup-1.53.0.exe](https://github.com/Boorie-AI/boorie_cliente/releases/download/v1.53.0/Boorie-Setup-1.53.0.exe) | ~252 MB |
+| 🐧 **Linux** | x64 | [Boorie-1.53.0.AppImage](https://github.com/Boorie-AI/boorie_cliente/releases/download/v1.53.0/Boorie-1.53.0.AppImage) | ~403 MB |
 
 
+
+### 📝 Novedades en v1.53.0
+- La curva de fragilidad sísmica acepta la Intensidad de Mercalli Modificada (IMM), para las zonas que solo tienen mapas de intensidad y no PGA ni PGV. Cada grado se convierte a velocidad del suelo (PGV) con Worden et al. (2012) y la curva se calcula ahí; el eje va en números romanos, cada punto muestra su PGV equivalente y el CSV lo lleva. La conversión está ajustada con sismos de California y es aproximada, y la metodología lo dice.
+- Con la curva en PGV se lee arriba la IMM equivalente, y los textos y el CSV de la curva siguen el idioma de la aplicación.
+- Ver las [notas completas de la release](https://github.com/Boorie-AI/boorie_cliente/releases/tag/v1.53.0).
 
 ### 📝 Novedades en v1.52.0
 - WNTR vuelve a instalarse en equipos nuevos: desde el 1 de noviembre una de sus dependencias dejó de traer un paquete que WNTR necesita sin declararlo, y en una instalación nueva la red hidráulica no funcionaba. Ahora Boorie lo instala aparte.
@@ -526,12 +531,12 @@ Necesita macOS 13 (Ventura) o posterior.
 4. Ejecuta Boorie desde Aplicaciones
 
 #### Linux
-1. Descarga `Boorie-1.52.0.AppImage` del enlace anterior
-2. Dale permisos de ejecución: `chmod +x Boorie-1.52.0.AppImage`
-3. Ejecuta: `./Boorie-1.52.0.AppImage`
+1. Descarga `Boorie-1.53.0.AppImage` del enlace anterior
+2. Dale permisos de ejecución: `chmod +x Boorie-1.53.0.AppImage`
+3. Ejecuta: `./Boorie-1.53.0.AppImage`
 
 #### Windows
-1. Descarga `Boorie-Setup-1.52.0.exe` del enlace anterior
+1. Descarga `Boorie-Setup-1.53.0.exe` del enlace anterior
 2. Ejecuta el instalador y sigue el asistente
 3. Inicia Boorie desde el Menú Inicio o el acceso directo del Escritorio
 
