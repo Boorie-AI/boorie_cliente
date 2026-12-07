@@ -32,4 +32,30 @@ describe('la conexión con Milvus', () => {
     expect(servicio.isAvailable()).toBe(true)
     await expect(servicio.ensureConnection()).resolves.toBeUndefined()
   })
+
+  it('relanzar Milvus con un intento en marcha no abre un segundo en paralelo (#332)', async () => {
+    const servicio = MilvusService.getInstance()
+    servicio.olvidarConexion()
+    let terminarCarga!: () => void
+    const init = vi.spyOn(servicio as any, 'initCollections').mockImplementation(
+      () => new Promise<void>(resolve => { terminarCarga = resolve })
+    )
+    init.mockClear()
+
+    const primera = servicio.ensureConnection()
+    await vi.waitFor(() => expect(terminarCarga).toBeDefined())
+
+    servicio.olvidarConexion()
+    await expect(servicio.ensureConnection()).rejects.toThrow(/unavailable/)
+    expect(init).toHaveBeenCalledTimes(1)
+
+    terminarCarga()
+    await primera
+    expect(servicio.isAvailable()).toBe(false)
+
+    init.mockResolvedValue(undefined)
+    await servicio.ensureConnection()
+    expect(init).toHaveBeenCalledTimes(2)
+    expect(servicio.isAvailable()).toBe(true)
+  })
 })

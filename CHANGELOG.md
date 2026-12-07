@@ -9,6 +9,13 @@ versión —qué ficheros hay que tocar y qué comprobar en los artefactos— es
 `docs/PROCESO_DE_RELEASE.md`; por qué el historial vive aquí, en
 `docs/ACERCA_DE_HISTORIAL_VERSIONES.md`.
 
+## [Unreleased]
+
+- **La base de conocimiento arranca una sola vez.** En la primera apertura, con la carpeta de
+  datos vacía, Boorie preparaba Milvus dos veces a la vez: cada colección se intentaba crear
+  por partida doble, el registro se llenaba de errores «File exists» y la de conversaciones
+  podía no cargarse. Ya se prepara una sola vez.
+
 ## [1.53.0] - 2026-12-07
 
 La curva de fragilidad sísmica acepta la Intensidad de Mercalli Modificada (IMM), para las zonas que solo tienen mapas de intensidad.
