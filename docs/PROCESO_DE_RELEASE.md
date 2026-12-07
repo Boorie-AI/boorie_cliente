@@ -156,6 +156,24 @@ curl -s -X POST -H "Authorization: token $(gh auth token)" \
 gh api -X DELETE repos/Boorie-AI/boorie_cliente/releases/<id-huérfano>
 ```
 
+### Si el build de macOS no consigue máquina, esperar: no publicar sin él
+
+En la v1.53.0 GitHub se quedó sin runners de macOS arm64. El job `Build & Publish
+(macos-latest)` pasó 15 minutos en cola **sin ningún paso** y acabó `cancelled`; la
+anotación decía *«The job was not acquired by Runner of type hosted even after multiple
+attempts»* y *«Due to capacity constraints, jobs targeting macOS arm64 runners may
+experience longer queue times»*. Dos reintentos más dieron `startup_failure` sin llegar a
+pedir máquina, y salió al quinto, una hora después. No es del código: se distingue porque
+el job no tiene pasos. Se relanza con `gh run rerun <id> --failed` hasta que entre; Windows y
+Linux no se rehacen ni vuelven a subir sus artefactos.
+
+**No se puede publicar ya y añadir el `.dmg` después.** electron-builder publica con
+`releaseType: draft`, y si encuentra la release del tag ya publicada no sube nada: deja un
+aviso («existing type not compatible with publishing type») y el job sale en verde. El paso
+siguiente sí subiría `latest-mac.yml`, que apuntaría a un `.dmg` que no existe, y el `.dmg`
+no se puede construir desde Linux. Mientras falte, además, el enlace del `.dmg` de los README
+da 404 y los Mac no reciben el aviso de versión nueva, que lee `latest-mac.yml`.
+
 ### Verificar los artefactos antes de publicar
 
 No vale con que el CI esté verde. Lo que se entrega es el artefacto.
