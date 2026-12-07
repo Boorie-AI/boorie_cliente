@@ -9,6 +9,30 @@ versión —qué ficheros hay que tocar y qué comprobar en los artefactos— es
 `docs/PROCESO_DE_RELEASE.md`; por qué el historial vive aquí, en
 `docs/ACERCA_DE_HISTORIAL_VERSIONES.md`.
 
+## [1.53.0] - 2026-12-07
+
+La curva de fragilidad sísmica acepta la Intensidad de Mercalli Modificada (IMM), para las zonas que solo tienen mapas de intensidad.
+
+- **Curva de fragilidad en IMM.** Hasta ahora la intensidad sísmica solo podía darse en PGV o
+  en PGA, y en muchos países de América Latina y el Caribe lo único que hay son mapas de
+  intensidad de Mercalli. Ahora se puede elegir «IMM (Mercalli Mod.)» y la curva va de IV a X
+  por defecto, con el eje rotulado en números romanos. Cada grado se convierte a velocidad del
+  suelo (PGV) con Worden et al. (2012) y la curva se calcula ahí, así que IMM VII da lo mismo
+  que los ~20 cm/s a los que equivale. Al pasar por un punto se ve el grado y ese PGV, y el CSV
+  lo lleva en una columna. La conversión está ajustada con sismos de California y puede
+  desviarse en torno a un grado: la metodología lo dice, y la curva sigue necesitando la
+  validación de un experto. En IMM no se evalúan tanques ni bombas.
+- **Con la curva en PGV, arriba se lee la IMM equivalente**, para quien piensa en grados de
+  Mercalli.
+- **La curva de fragilidad, en el idioma de la aplicación.** El texto de presentación, los
+  ejes de la gráfica y las cabeceras del CSV salían siempre en castellano, y la presentación
+  decía «ALA (2001)» aunque estuviera elegido HAZUS. Ahora siguen el idioma elegido y nombran
+  el modelo que se usa.
+- **El asistente también entiende la IMM.** Si se le pide la curva para «intensidad VII» o
+  «Mercalli», la calcula en IMM y avisa de que la conversión es aproximada.
+- **Seguridad:** `i18next` 26.7.2, que corrige una vulnerabilidad moderada
+  (GHSA-6jcc-5g8w-32mx).
+
 ## [1.52.0] - 2026-11-10
 
 WNTR vuelve a instalarse en equipos nuevos, en Mac Boorie avisa de que hay una versión nueva y, al salir, se pide la encuesta de uso.

@@ -39,15 +39,20 @@
 
 ## 📦 Descarregar i Instal·lar
 
-### 🚀 Última Versió - v1.52.0
+### 🚀 Última Versió - v1.53.0
 
 | Plataforma | Arquitectura | Descàrrega | Mida |
 |------------|-------------|------------|------|
-| 🍎 **macOS** | ARM64 (M1/M2/M3) | [Boorie-1.52.0-arm64.dmg](https://github.com/Boorie-AI/boorie_cliente/releases/download/v1.52.0/Boorie-1.52.0-arm64.dmg) | ~324 MB |
-| 🪟 **Windows** | x64 | [Boorie-Setup-1.52.0.exe](https://github.com/Boorie-AI/boorie_cliente/releases/download/v1.52.0/Boorie-Setup-1.52.0.exe) | ~252 MB |
-| 🐧 **Linux** | x64 | [Boorie-1.52.0.AppImage](https://github.com/Boorie-AI/boorie_cliente/releases/download/v1.52.0/Boorie-1.52.0.AppImage) | ~403 MB |
+| 🍎 **macOS** | ARM64 (M1/M2/M3) | [Boorie-1.53.0-arm64.dmg](https://github.com/Boorie-AI/boorie_cliente/releases/download/v1.53.0/Boorie-1.53.0-arm64.dmg) | ~324 MB |
+| 🪟 **Windows** | x64 | [Boorie-Setup-1.53.0.exe](https://github.com/Boorie-AI/boorie_cliente/releases/download/v1.53.0/Boorie-Setup-1.53.0.exe) | ~252 MB |
+| 🐧 **Linux** | x64 | [Boorie-1.53.0.AppImage](https://github.com/Boorie-AI/boorie_cliente/releases/download/v1.53.0/Boorie-1.53.0.AppImage) | ~403 MB |
 
 
+
+### 📝 Novetats a v1.53.0
+- La corba de fragilitat sísmica accepta la Intensitat de Mercalli Modificada (IMM), per a les zones que només tenen mapes d'intensitat i no PGA ni PGV. Cada grau es converteix a velocitat del sòl (PGV) amb Worden et al. (2012) i la corba es calcula allà; l'eix va en números romans, cada punt mostra el seu PGV equivalent i el CSV el porta. La conversió està ajustada amb sismes de Califòrnia i és aproximada, i la metodologia ho diu.
+- Amb la corba en PGV es llegeix a dalt la IMM equivalent, i els textos i el CSV de la corba segueixen l'idioma de l'aplicació.
+- Vegeu les [notes completes de la release](https://github.com/Boorie-AI/boorie_cliente/releases/tag/v1.53.0).
 
 ### 📝 Novetats a v1.52.0
 - WNTR torna a instal·lar-se en equips nous: des de l'1 de novembre una de les seves dependències va deixar de portar un paquet que WNTR necessita sense declarar-lo, i en una instal·lació nova la xarxa hidràulica no funcionava. Ara Boorie l'instal·la a part.
@@ -526,12 +531,12 @@ Cal macOS 13 (Ventura) o posterior.
 4. Executa Boorie des d'Aplicacions
 
 #### Linux
-1. Descarrega `Boorie-1.52.0.AppImage` de l'enllaç anterior
-2. Dona-li permisos d'execució: `chmod +x Boorie-1.52.0.AppImage`
-3. Executa: `./Boorie-1.52.0.AppImage`
+1. Descarrega `Boorie-1.53.0.AppImage` de l'enllaç anterior
+2. Dona-li permisos d'execució: `chmod +x Boorie-1.53.0.AppImage`
+3. Executa: `./Boorie-1.53.0.AppImage`
 
 #### Windows
-1. Descarrega `Boorie-Setup-1.52.0.exe` de l'enllaç anterior
+1. Descarrega `Boorie-Setup-1.53.0.exe` de l'enllaç anterior
 2. Executa l'instal·lador i segueix l'assistent
 3. Inicia Boorie des del Menú Inici o l'accés directe de l'Escriptori
 
