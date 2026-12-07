@@ -9,7 +9,9 @@ versión —qué ficheros hay que tocar y qué comprobar en los artefactos— es
 `docs/PROCESO_DE_RELEASE.md`; por qué el historial vive aquí, en
 `docs/ACERCA_DE_HISTORIAL_VERSIONES.md`.
 
-## [Unreleased]
+## [1.53.1] - 2026-12-07
+
+Arreglo del arranque de la base de conocimiento en una instalación nueva.
 
 - **La base de conocimiento arranca una sola vez.** En la primera apertura, con la carpeta de
   datos vacía, Boorie preparaba Milvus dos veces a la vez: cada colección se intentaba crear
