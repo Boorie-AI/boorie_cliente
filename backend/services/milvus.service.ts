@@ -49,6 +49,7 @@ export class MilvusService {
     private connectionAttempted: boolean = false;
     private unavailable: boolean = false;
     private unavailableSince: number = 0;
+    private generacion = 0;
     // Milvus Lite can take a few seconds to come up after Electron spawns it
     // (see electron/services/milvusProcess.ts); caching "unavailable" forever
     // after one early failed attempt made RAG permanently unusable for the
@@ -208,6 +209,7 @@ export class MilvusService {
         try {
             let retries = 5; // ~7.5s total — enough for start_milvus.py to finish coming up.
             let lastResolvedAddress = MilvusService.resolveAddress();
+            let generacionCliente = -1;
             let alcanzado = false;
             while (retries > 0) {
                 try {
@@ -217,9 +219,10 @@ export class MilvusService {
                     // every attempt so we pick up the real port as soon as
                     // start_milvus.py writes it, instead of retrying a stale address.
                     const resolved = MilvusService.resolveAddress();
-                    if (resolved !== lastResolvedAddress || retries === 5) {
+                    if (resolved !== lastResolvedAddress || retries === 5 || generacionCliente !== this.generacion) {
                         this.client = MilvusService.createClient(resolved);
                         lastResolvedAddress = resolved;
+                        generacionCliente = this.generacion;
                     }
                     await this.client.listCollections();
                     alcanzado = true;
@@ -242,7 +245,8 @@ export class MilvusService {
                  * Mientras tanto, quien llega recibe «unavailable» y reintenta, como antes.
                  */
                 await this.initCollections();
-                this.connected = true;
+                // Si Milvus se relanzó mientras tanto, lo preparado era del anterior: que lo rehaga el siguiente.
+                if (generacionCliente === this.generacion) this.connected = true;
             } else {
                 this.unavailable = true;
                 this.unavailableSince = Date.now();
@@ -769,7 +773,13 @@ export class MilvusService {
     public olvidarConexion(): void {
         this.connected = false;
         this.unavailable = false;
-        this.connectionAttempted = false;
+        /*
+         * `connectionAttempted` no se toca: el lanzamiento del arranque llega con un intento ya en
+         * marcha, y soltarlo dejaba entrar a otro en paralelo. Los dos creaban cada colección a la
+         * vez, Milvus Lite fallaba con «File exists» y uno de ellos no encontraba `conversations`
+         * al cargarla (#332). El intento en marcha ve la generación nueva y rehace el cliente.
+         */
+        this.generacion++;
     }
 
     /** Lo que se arregla solo con esperar: un plazo vencido, Milvus arrancando o saturado. */
